@@ -142,3 +142,39 @@ backfill_day <- function(date, r2, regenerate = FALSE,
 
     invisible("backfilled")
 }
+
+# How many days before today the daily run checks and fills in (catch_up.R).
+# GitHub starts the scheduled run hours late, sometimes after midnight UTC, and
+# the run makes the day it is when it starts; on 2026-12-03 a run that started at
+# 03:16 made 3 December, and 2 December was never made. A missing day is noticed
+# by the next run instead. Kept small so a single run never makes many images.
+catch_up_days <- 3
+
+# Fills in any of the `days` days before `today` that is missing its caption or
+# its image, oldest first, with backfill_day(). A complete day costs one Turso
+# query and one R2 check. One day's failure doesn't stop the others; the run
+# stops with an error at the end so the failure is reported.
+# Returns the result of each day, named by date.
+catch_up <- function(today, r2, days = catch_up_days, backfill = backfill_day) {
+    dates <- seq(as.Date(today) - days, as.Date(today) - 1, by = "day")
+    results <- character()
+    failed  <- character()
+
+    for (date_str in as.character(dates)) {
+        results[[date_str]] <- tryCatch(
+            backfill(as.Date(date_str), r2),
+            error = function(e) {
+                message("Catching up ", date_str, " failed: ", conditionMessage(e))
+                failed <<- c(failed, date_str)
+                "failed"
+            }
+        )
+    }
+
+    filled <- names(results)[results == "backfilled"]
+    cat("Checked", length(dates), "day(s) before", as.character(as.Date(today)), "-",
+        if (length(filled)) paste("filled in:", paste(filled, collapse = ", ")) else "none filled in", "\n")
+    if (length(failed)) stop("Catching up failed for: ", paste(failed, collapse = ", "))
+
+    invisible(results)
+}

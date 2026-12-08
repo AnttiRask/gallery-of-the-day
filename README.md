@@ -34,6 +34,7 @@ gallery-of-the-day/
 │   ├── wikipedia.R                 # Real events for a date ("On this day" feed)
 │   ├── r2.R                        # R2 upload with retries
 │   ├── turso.R                     # Turso client (scripts and app)
+│   ├── catch_up.R                  # Fill in any of the last 3 days that is missing
 │   └── backfill_date.R             # Create (or regenerate) one missing day
 ├── app/                            # Shiny application
 │   ├── lib/                        # The app's R code (not served to browsers)

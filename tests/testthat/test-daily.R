@@ -221,6 +221,58 @@ test_that("--regenerate leaves the old day untouched when the image or the uploa
     expect_false(any(c("query", "execute") %in% log$whats()))
 })
 
+# catch_up ----
+
+fake_backfill <- function(log, results = list(), fail = character()) {
+    function(date, r2) {
+        date_str <- as.character(date)
+        log$add("backfill", date = date_str)
+        if (date_str %in% fail) stop("boom on ", date_str)
+        results[[date_str]] %||% "complete"
+    }
+}
+
+test_that("catch-up checks the days before today, oldest first, and never today", {
+    log <- new_log()
+    result <- quiet(catch_up(as.Date("2026-12-03"), fake_r2(log), days = 3, backfill = fake_backfill(log)))
+    dates <- vapply(log$calls, \(x) x$date, "")
+    expect_equal(dates, c("2026-11-30", "2026-12-01", "2026-12-02"))
+    expect_equal(unname(result), rep("complete", 3))
+    expect_equal(names(result), dates)
+})
+
+test_that("catch-up says which days it filled in", {
+    log <- new_log()
+    out <- capture.output(catch_up(as.Date("2026-12-03"), fake_r2(log), days = 2,
+                                   backfill = fake_backfill(log, list("2026-12-02" = "backfilled"))))
+    expect_match(out, "filled in: 2026-12-02", all = FALSE)
+})
+
+test_that("one failed day doesn't stop the others, and the run still fails at the end", {
+    log <- new_log()
+    messages <- character()
+    expect_error(
+        withCallingHandlers(
+            quiet(catch_up(as.Date("2026-12-03"), fake_r2(log), days = 3,
+                           backfill = fake_backfill(log, fail = "2026-12-01"))),
+            message = function(m) { messages <<- c(messages, conditionMessage(m)); invokeRestart("muffleMessage") }
+        ),
+        "Catching up failed for: 2026-12-01"
+    )
+    expect_equal(length(log$calls), 3)
+    expect_match(messages, "boom on 2026-12-01", all = FALSE)
+})
+
+test_that("catch-up uses backfill_day by default, which leaves a complete day alone", {
+    log <- new_log()
+    query <- fake_query(log, "Have it")
+    backfill <- function(date, r2) backfill_day(date, r2, FALSE, query, fake_execute(log), fake_event(log), fake_image(log))
+    quiet(catch_up(day, fake_r2(log, exists = TRUE), days = 2, backfill = backfill))
+    expect_false(any(c("execute", "generate_event", "generate_image", "r2_upload") %in% log$whats()))
+    expect_identical(formals(catch_up)$backfill, quote(backfill_day))
+    expect_equal(catch_up_days, 3)
+})
+
 # r2_object_key and r2_client ----
 
 test_that("the object key matches the names the app reads", {

@@ -59,6 +59,24 @@ jobs:
       run: Rscript R/fetch_image.R
       working-directory: ${{ github.workspace }}
 
+    # GitHub starts this run hours late, sometimes after midnight UTC, and the scripts
+    # above make the day it is when they run, so a day can be skipped (2 December 2026
+    # was). This fills in any of the last 3 days that is missing (catch_up_days in
+    # R/daily.R). It runs even if today's steps failed, so a bad day doesn't block the others.
+    - name: Catch up missed days
+      if: ${{ !cancelled() }}
+      env:
+        OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+        TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+        R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+      timeout-minutes: 45
+      run: Rscript R/catch_up.R
+      working-directory: ${{ github.workspace }}
+
     # GitHub disables scheduled workflows after 60 days without repo activity, and
     # this job never commits. Re-enabling the workflow through the API on every run
     # keeps the schedule alive (it stopped on 2026-06-27 for this reason).
